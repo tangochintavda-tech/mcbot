@@ -1,47 +1,67 @@
-name: Build mod
+name: Build Kitenblaze
+
+# Положите в репозиторий (корень) архив проекта .zip и этот файл по пути .github/workflows/main.yml.
+# Сборка сама распакует архив и соберёт мод. Запуск: после push или вручную (Actions -> Run workflow).
 
 on:
   push:
+    branches: [ main, master ]
   workflow_dispatch:
 
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - name: Checkout
+        uses: actions/checkout@v4
 
-      # Если в репозиторий залит сам архив, распаковываем его
-      - name: Unpack archive
-        id: project
-        shell: bash
+      - name: Unpack project archive
         run: |
-          if [ ! -f build.gradle ]; then
-            for z in *.zip; do
-              [ -f "$z" ] && unzip -o "$z"
-            done
-          fi
-          file=$(find . -name build.gradle -not -path './.git/*' | head -n 1)
-          if [ -z "$file" ]; then
-            echo "::error::build.gradle не найден. Залей mbfarm.zip в корень репозитория."
+          set -e
+          ZIP=$(find . -maxdepth 2 -type f -iname '*.zip' -not -path './.git/*' | sort | head -n 1)
+          if [ -n "$ZIP" ]; then
+            echo "Найден архив: $ZIP"
+            rm -rf _unpacked _project
+            mkdir _unpacked
+            unzip -q "$ZIP" -d _unpacked
+            GRADLE_FILE=$(find _unpacked -maxdepth 4 -type f -name build.gradle | sort | head -n 1)
+            if [ -z "$GRADLE_FILE" ]; then
+              echo "::error::В архиве не найден build.gradle"
+              exit 1
+            fi
+            mv "$(dirname "$GRADLE_FILE")" _project
+            echo "PROJECT_DIR=_project" >> "$GITHUB_ENV"
+          elif [ -f build.gradle ]; then
+            echo "Архива нет, но проект лежит в корне репозитория."
+            echo "PROJECT_DIR=." >> "$GITHUB_ENV"
+          else
+            echo "::error::Не найден ни архив .zip, ни build.gradle в корне репозитория"
             exit 1
           fi
-          echo "dir=$(dirname "$file")" >> "$GITHUB_OUTPUT"
+          echo "Проект:"
+          ls -la "$(grep PROJECT_DIR "$GITHUB_ENV" | cut -d= -f2)"
 
-      - uses: actions/setup-java@v5
+      - name: Setup Java 25
+        uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '25'
+          java-version: 25
 
-      - uses: gradle/actions/setup-gradle@v5
+      - name: Setup Gradle 9.8.0
+        uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: '9.8.0'
+          gradle-version: 9.8.0
 
       - name: Build
-        working-directory: ${{ steps.project.outputs.dir }}
+        working-directory: ${{ env.PROJECT_DIR }}
         run: gradle build --no-daemon --stacktrace
 
-      - uses: actions/upload-artifact@v6
+      - name: Upload mod jar
+        uses: actions/upload-artifact@v4
         with:
-          name: mbfarm-jar
-          path: ${{ steps.project.outputs.dir }}/build/libs/*.jar
+          name: Kitenblaze-mod
+          path: |
+            ${{ env.PROJECT_DIR }}/build/libs/*.jar
+            !${{ env.PROJECT_DIR }}/build/libs/*-sources.jar
           if-no-files-found: error
+
