@@ -81,11 +81,20 @@ jobs:
           path: build.log
           if-no-files-found: ignore
 
-      - name: Upload mod jar
+      - name: Make test variants
+        run: |
+          set -e
+          JAR=$(ls "${{ env.PROJECT_DIR }}"/build/libs/*.jar | grep -v -- '-sources' | head -n 1)
+          echo "Собранный jar: $JAR"
+          mkdir -p out
+          cp "$JAR" out/kitenblaze-1.0.0.jar
+          for i in 1 2 3 4; do cp "$JAR" "out/kitenblaze-lvl$i.jar"; done
+          ls -la out
+
+      - name: Upload mod jars
         uses: actions/upload-artifact@v4
         with:
           name: Kitenblaze-mod
-          path: |
-            ${{ env.PROJECT_DIR }}/build/libs/*.jar
-            !${{ env.PROJECT_DIR }}/build/libs/*-sources.jar
+          path: out/*.jar
           if-no-files-found: error
+
